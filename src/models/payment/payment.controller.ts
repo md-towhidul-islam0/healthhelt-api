@@ -1,14 +1,18 @@
-import { Request, Response } from "express";
+import type { Response } from "express";
+import type { AuthenticatedRequest } from "../../middleware/auth.middleware.js";
 import paymentService from "./payment.service.js";
 
-const getMyPayments = async (req: Request, res: Response) => {
+const getMyPayments = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
   try {
-    const patientId = req.query.patientId as string | undefined;
+    const patientId = req.user?.id;
     if (!patientId) {
-      res.status(400).json({ success: false, message: "patientId is required." });
+      res.status(401).json({ success: false, message: "Authentication required." });
       return;
     }
-    const payments = await paymentService.getPatientPayments(patientId);
+    const payments = await paymentService.getPatientPayments(String(patientId));
     res.status(200).json({ success: true, data: payments });
   } catch (err) {
     const message =
@@ -17,13 +21,22 @@ const getMyPayments = async (req: Request, res: Response) => {
   }
 };
 
-const getPaymentByBookingId = async (req: Request, res: Response) => {
+const getPaymentByBookingId = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
   try {
     const payment = await paymentService.getPaymentByBookingId(
       req.params.bookingId as string
     );
     if (!payment) {
       res.status(404).json({ success: false, message: "Payment not found." });
+      return;
+    }
+    if (req.user?.id && payment.patientId !== req.user.id) {
+      res
+        .status(403)
+        .json({ success: false, message: "You are not authorized to view this payment." });
       return;
     }
     res.status(200).json({ success: true, data: payment });

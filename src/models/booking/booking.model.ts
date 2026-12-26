@@ -57,4 +57,27 @@ export async function ensureBookingIndexes(): Promise<void> {
   await bookingCollection.createIndex({ patientId: 1, createdAt: -1 });
   await bookingCollection.createIndex({ scheduleId: 1, appointmentDate: 1 });
   await bookingCollection.createIndex({ stripeSessionId: 1 }, { sparse: true });
+  await bookingCollection.createIndex(
+    { doctorId: 1, appointmentDate: 1, startTime: 1 },
+    { name: "doctor_slot_lookup" }
+  );
+
+  // Hard guarantee against double-booking the same doctor/date/time.
+  // Only confirmed bookings participate so unpaid holds can still expire or
+  // compete until one of them is confirmed.
+  try {
+    await bookingCollection.createIndex(
+      { doctorId: 1, appointmentDate: 1, startTime: 1 },
+      {
+        name: "unique_confirmed_doctor_slot",
+        unique: true,
+        partialFilterExpression: { bookingStatus: "confirmed" },
+      }
+    );
+  } catch (err) {
+    console.warn(
+      "Could not create unique_confirmed_doctor_slot index:",
+      err instanceof Error ? err.message : err
+    );
+  }
 }

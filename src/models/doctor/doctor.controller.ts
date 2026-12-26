@@ -1,15 +1,81 @@
 import { Request, Response } from "express";
 import { ObjectId } from "mongodb";
 import { trainDatabase } from "../../config/db.js";
-import alldoctorservce from "./doctor.service.js"
+import alldoctorservce, { DoctorSearchError } from "./doctor.service.js"
 
+const SEARCH_QUERY_KEYS = [
+  "department",
+  "specialty",
+  "specialtySlug",
+  "departmentSlug",
+  "dept",
+  "minFee",
+  "min_fee",
+  "feeMin",
+  "minConsultationFee",
+  "maxFee",
+  "max_fee",
+  "feeMax",
+  "maxConsultationFee",
+  "location",
+  "workingArea",
+  "area",
+  "district",
+  "division",
+  "city",
+  "q",
+  "search",
+  "query",
+  "keyword",
+  "sort",
+  "sortBy",
+  "order",
+  "page",
+  "limit",
+  "pageSize",
+  "perPage",
+];
+
+const hasSearchQuery = (query: Request["query"]): boolean =>
+  SEARCH_QUERY_KEYS.some((key) => {
+    const value = query[key];
+    if (value === undefined || value === null) return false;
+    if (Array.isArray(value)) return value.length > 0 && String(value[0]).trim() !== "";
+    return String(value).trim() !== "";
+  });
 
 const getAlldoctor=async (req:Request,res:Response)=>{
     try {
+        if (hasSearchQuery(req.query)) {
+            const data = await alldoctorservce.searchDoctors(
+                req.query as Record<string, unknown>
+            );
+            res.json({ success: true, data });
+            return;
+        }
         const response=await alldoctorservce.alldoctor();
         res.json({ success: true, data: response });
     } catch (err) {
+        if (err instanceof DoctorSearchError) {
+            res.status(err.statusCode).json({ success: false, message: err.message });
+            return;
+        }
         res.status(500).json({ success: false, message: "Failed to fetch doctors" });
+    }
+}
+
+const searchDoctors=async (req:Request,res:Response)=>{
+    try {
+        const data = await alldoctorservce.searchDoctors(
+            req.query as Record<string, unknown>
+        );
+        res.json({ success: true, data });
+    } catch (err) {
+        if (err instanceof DoctorSearchError) {
+            res.status(err.statusCode).json({ success: false, message: err.message });
+            return;
+        }
+        res.status(500).json({ success: false, message: "Failed to search doctors." });
     }
 }
 const getDoctorProfile = async (req: Request, res: Response) => {
@@ -114,4 +180,4 @@ const updateDoctorProfile = async (req: Request, res: Response) => {
   }
 };
 
-export default { getAlldoctor, getDoctorProfile, updateDoctorProfile };
+export default { getAlldoctor, searchDoctors, getDoctorProfile, updateDoctorProfile };

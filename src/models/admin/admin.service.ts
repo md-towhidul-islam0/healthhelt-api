@@ -182,7 +182,7 @@ export async function reviewVerification(
           {
             $set: {
               isVerified: true,
-              verificationStatus: "approve",
+              verificationStatus: "approved",
               updatedAt: now,
             },
           },

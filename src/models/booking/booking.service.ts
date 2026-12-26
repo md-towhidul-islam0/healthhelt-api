@@ -83,6 +83,27 @@ async function syncExpiredStatus(
   return booking;
 }
 
+const findConfirmedSlotCollision = async (
+  doctorId: string,
+  appointmentDate: string,
+  startTime: string,
+  excludeBookingId?: ObjectId
+) => {
+  if (!doctorId) return null;
+  return bookingCollection.findOne({
+    doctorId,
+    appointmentDate,
+    startTime,
+    bookingStatus: "confirmed",
+    ...(excludeBookingId
+      ? { _id: { $ne: excludeBookingId } }
+      : {}),
+  });
+};
+
+const SLOT_COLLISION_MESSAGE =
+  "This time slot is already booked for this doctor. Please choose another slot.";
+
 const createBooking = async (
   patient: AuthenticatedPatient,
   input: CreateBookingInput
@@ -110,6 +131,19 @@ const createBooking = async (
   }
   if (schedule.isActive === false) {
     throw new BookingError("This schedule is currently inactive.", 400);
+  }
+
+  const doctorIdStr = String(schedule.doctorId || "");
+
+  // Slot collision protection: a doctor cannot have two confirmed bookings
+  // for the same date and start time, even through different schedules.
+  const confirmedCollision = await findConfirmedSlotCollision(
+    doctorIdStr,
+    appointmentDate,
+    startTime
+  );
+  if (confirmedCollision) {
+    throw new BookingError(SLOT_COLLISION_MESSAGE, 409);
   }
 
   // Check capacity for this schedule & date (count paid or non-expired unpaid bookings)
@@ -160,7 +194,6 @@ const createBooking = async (
   }
 
   // Resolve doctor information from doctor collection
-  const doctorIdStr = String(schedule.doctorId || "");
   let doctorName = String(schedule.doctorName || "Doctor");
   let specialty = String(schedule.specialty || "General Practice");
 
@@ -287,6 +320,15 @@ const validateBookingForPayment = async (
       410
     );
   }
+  const slotCollision = await findConfirmedSlotCollision(
+    booking.doctorId,
+    booking.appointmentDate,
+    booking.startTime,
+    booking._id
+  );
+  if (slotCollision) {
+    throw new BookingError(SLOT_COLLISION_MESSAGE, 409);
+  }
   if (paymentMethod === "sslcommerz") {
     throw new BookingError("SSLCommerz payment is coming soon.", 400);
   }
@@ -318,26 +360,44 @@ const markBookingPaid = async (
     return existing;
   }
 
-  const now = new Date();
-  const updated = await bookingCollection.findOneAndUpdate(
-    { _id: new ObjectId(bookingId), paymentStatus: "unpaid" },
-    {
-      $set: {
-        paymentStatus: "paid",
-        bookingStatus: "confirmed",
-        paymentMethod: details.paymentMethod || "stripe",
-        ...(details.stripeSessionId
-          ? { stripeSessionId: details.stripeSessionId }
-          : {}),
-        ...(details.stripePaymentIntentId
-          ? { stripePaymentIntentId: details.stripePaymentIntentId }
-          : {}),
-        paidAt: now,
-        updatedAt: now,
-      },
-    },
-    { returnDocument: "after" }
+  const slotCollision = await findConfirmedSlotCollision(
+    existing.doctorId,
+    existing.appointmentDate,
+    existing.startTime,
+    existing._id
   );
+  if (slotCollision) {
+    throw new BookingError(SLOT_COLLISION_MESSAGE, 409);
+  }
+
+  const now = new Date();
+  let updated: BookingDocument | null;
+  try {
+    updated = await bookingCollection.findOneAndUpdate(
+      { _id: new ObjectId(bookingId), paymentStatus: "unpaid" },
+      {
+        $set: {
+          paymentStatus: "paid",
+          bookingStatus: "confirmed",
+          paymentMethod: details.paymentMethod || "stripe",
+          ...(details.stripeSessionId
+            ? { stripeSessionId: details.stripeSessionId }
+            : {}),
+          ...(details.stripePaymentIntentId
+            ? { stripePaymentIntentId: details.stripePaymentIntentId }
+            : {}),
+          paidAt: now,
+          updatedAt: now,
+        },
+      },
+      { returnDocument: "after" }
+    );
+  } catch (err: unknown) {
+    if ((err as { code?: number }).code === 11000) {
+      throw new BookingError(SLOT_COLLISION_MESSAGE, 409);
+    }
+    throw err;
+  }
 
   if (!updated) {
     const refetched = await bookingCollection.findOne({

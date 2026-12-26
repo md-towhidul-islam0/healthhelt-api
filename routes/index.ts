@@ -4,10 +4,14 @@ import verificationRoute from "../src/models/verification/verification.route.js"
 import adminRoute from "../src/models/admin/admin.route.js";
 import scheduleRoute from "../src/models/schedule/schedule.route.js";
 import bookingRoute from "../src/models/booking/booking.route.js";
+import appointmentRoute from "../src/models/booking/appointment.route.js";
+import slotRoute from "../src/models/booking/slot.route.js";
 import paymentRoute from "../src/models/payment/payment.route.js";
 import departmentRoute from "../src/models/department/department.route.js";
 import aiRoute from "../src/models/ai/ai.route.js";
 import uploadRoute from "../src/models/upload/upload.route.js";
+import analyticsRoute from "../src/models/analytics/analytics.route.js";
+import authRoute from "../src/models/auth/auth.route.js";
 
 const router = Router();
 
@@ -16,9 +20,13 @@ router.use('/verification', verificationRoute);
 router.use('/admin', adminRoute);
 router.use('/schedule', scheduleRoute);
 router.use('/booking', bookingRoute);
+router.use('/appointments', appointmentRoute);
+router.use('/slots', slotRoute);
 router.use('/payment', paymentRoute);
 router.use('/department', departmentRoute);
 router.use('/ai', aiRoute);
 router.use('/upload', uploadRoute);
+router.use('/analytics', analyticsRoute);
+router.use('/auth', authRoute);
 
 export default router;
